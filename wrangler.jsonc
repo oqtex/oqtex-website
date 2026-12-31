@@ -7,7 +7,7 @@
     "directory": "./dist",
     "not_found_handling": "404-page"
   },
-  // Serves the site at oqtex.net. Deploying replaces that name's old A records.
+  // Serves the site at oqtex.net. Cloudflare manages that DNS record; any other A or CNAME on the name makes deploys fail.
   "routes": [{ "pattern": "oqtex.net", "custom_domain": true }],
   "workers_dev": false,
   // Needed for Cloudflare to build previews of other branches.
