@@ -7,6 +7,9 @@
     "directory": "./dist",
     "not_found_handling": "404-page"
   },
+  // Serves the site at oqtex.net. Deploying replaces that name's old A records.
+  "routes": [{ "pattern": "oqtex.net", "custom_domain": true }],
+  "workers_dev": false,
   // Needed for Cloudflare to build previews of other branches.
   "previews": {}
 }
