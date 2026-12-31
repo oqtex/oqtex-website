@@ -1,0 +1,15 @@
+{
+  "name": "oqtex-website",
+  "compatibility_date": "2026-12-17",
+  // Runs before every deploy, so no build command is needed in the dashboard.
+  "build": { "command": "bash build.sh" },
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "404-page"
+  },
+  // Serves the site at oqtex.net. Deploying replaces that name's old A records.
+  "routes": [{ "pattern": "oqtex.net", "custom_domain": true }],
+  "workers_dev": false,
+  // Needed for Cloudflare to build previews of other branches.
+  "previews": {}
+}

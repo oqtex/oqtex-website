@@ -118,7 +118,7 @@ README.md               This file
 - [x] Full `<meta>` tags (description, keywords, robots)
 - [x] Open Graph (og:title, og:description, og:image, og:type)
 - [x] Twitter Card (summary_large_image)
-- [x] Canonical URL (`https://oqtex.ai`)
+- [x] Canonical URL (`https://oqtex.net/`)
 - [x] Theme color (`#C97F52`)
 - [x] Apple touch icon + favicon
 
@@ -233,7 +233,11 @@ README.md               This file
 
 ## Deployment
 
-To publish this website, go to the **Publish tab** and click publish. The Publish tab handles all deployment automatically and provides the live URL.
+The `prod` branch is the live site. Merge into `prod` to publish.
+
+- **Cloudflare Workers** (static assets) builds from `prod`. `wrangler.jsonc` holds the config and runs `build.sh`, which copies the public files into `dist/`. Add any new top-level file or folder to `build.sh`, or it will not be published.
+- **GitHub Pages** also deploys from `prod` until `oqtex.net` is moved to Cloudflare.
+- Run it locally with `npx wrangler dev`.
 
 ---
 
