@@ -13,3 +13,6 @@ node_modules/
 dist/
 build/
 .env
+
+# Cloudflare local files
+.wrangler/
