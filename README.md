@@ -236,7 +236,6 @@ README.md               This file
 The `prod` branch is the live site. Merge into `prod` to publish.
 
 - **Cloudflare Workers** (static assets) builds from `prod`. `wrangler.jsonc` holds the config and runs `build.sh`, which copies the public files into `dist/`. Add any new top-level file or folder to `build.sh`, or it will not be published.
-- **GitHub Pages** also deploys from `prod` until `oqtex.net` is moved to Cloudflare.
 - Run it locally with `npx wrangler dev`.
 
 ---
