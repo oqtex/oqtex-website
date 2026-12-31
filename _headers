@@ -1,0 +1,14 @@
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: SAMEORIGIN
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+# File names have no version in them, so images are cached for a day only.
+# CSS and JS keep Cloudflare's default (always revalidated), so edits show at once.
+/images/*
+  Cache-Control: public, max-age=86400
+
+# Keep the default Cloudflare address out of search results.
+https://:worker.:account.workers.dev/*
+  X-Robots-Tag: noindex
