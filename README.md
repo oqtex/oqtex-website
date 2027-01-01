@@ -8,6 +8,7 @@ index.html        The whole page
 css/style.css     All styles. Brand colours are variables at the top
 js/story.js       Opening story: the eye and retina, drawn with WebGL and driven by scroll
 js/main.js        Menu, focus effects, vision quote, video player, contact form
+worker/index.js   Receives the contact form and emails it
 fonts/            Sora (headings) and Inter (text), both SIL Open Font License 1.1
 images/           Logos (SVG) and photos (WebP)
 ```
@@ -32,9 +33,18 @@ OQgen.app is a login page, so the site offers "Request access" beside the login 
 - The header sets the name larger beside the symbol, because in the full logo it is too small to read at that size.
 - `oqtex-share.png` is the picture shown when the site is shared. `oqtex-logo.png` and `oqtex-icon.png` stay for other sites that link to them.
 
+## Contact form
+
+The form posts to `/api/contact`, handled by `worker/index.js`. It sends the message with Cloudflare Email Service to `CONTACT_TO` in `wrangler.jsonc`, and replying to that email answers the visitor.
+
+- `CONTACT_TO` must be a verified address under Email Routing > Destination addresses in the OQTEX Cloudflare account. Sending to verified addresses is free.
+- Spam protection: a hidden field that only bots fill in, a same-site check, and 5 messages a minute per visitor.
+- If messages stop arriving, look for "Contact email failed" in the Worker's logs. The code after it says why.
+- `npx wrangler dev` does not send real email. It saves each message to a local file and prints the path.
+
 ## Deployment
 
 The `prod` branch is the live site. Merge into `prod` to publish.
 
-- **Cloudflare Workers** (static assets) builds from `prod`. `wrangler.jsonc` holds the config and runs `build.sh`, which copies the public files into `dist/`. Add any new top-level file or folder to `build.sh`, or it will not be published.
+- **Cloudflare Workers** (static assets plus the contact form) builds from `prod`. `wrangler.jsonc` holds the config and runs `build.sh`, which copies the public files into `dist/`. Add any new top-level file or folder to `build.sh`, or it will not be published.
 - Run it locally with `npx wrangler dev`.

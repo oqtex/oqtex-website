@@ -67,19 +67,19 @@ document.documentElement.classList.add('js');
 
   form.addEventListener('submit', async e => {
     e.preventDefault();
-    const data = new FormData(form);
-    if (data.get('interest')) data.set('_subject', `OQTEX Website Inquiry - ${data.get('interest')}`);
     btn.disabled = true;
     btn.textContent = 'Sending…';
     note.textContent = '';
     try {
-      const res = await fetch(form.action, { method: 'POST', body: data, headers: { Accept: 'application/json' } });
+      const res = await fetch(form.action, { method: 'POST', body: new FormData(form) });
       const body = await res.json().catch(() => ({}));
-      if (!res.ok || String(body.success) === 'false') throw new Error('Form submission failed');
+      if (res.status === 429) throw new Error('You have sent several messages in a short time. Please wait a minute and try again.');
+      if (!res.ok || body.success !== true) throw new Error();
       form.reset();
       note.textContent = 'Message sent. We will be in touch soon.';
-    } catch {
-      note.textContent = 'Your message was not sent. Please try again, or email info@oqtex.net.';
+    } catch (err) {
+      const known = !(err instanceof TypeError) && err.message;
+      note.textContent = known || 'Your message was not sent. Please try again, or email info@oqtex.net.';
     }
     btn.disabled = false;
     btn.textContent = 'Send message';
@@ -91,7 +91,7 @@ if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: re
   const io = new IntersectionObserver(es => es.forEach(e => {
     if (e.isIntersecting || e.boundingClientRect.top < 0) { e.target.classList.remove('unfocused'); io.unobserve(e.target); }
   }), { rootMargin: '0px 0px -12% 0px' });
-  document.querySelectorAll('main > section:not(.stage) :is(h2, .lead, .product > *, .split > *, .figures > div, .cols > div, .team > li, .award > *, .stories > article)').forEach(el => {
+  document.querySelectorAll('main > section:not(.stage) :is(h2, .lead, .product > *, .split > *, .figures > div, .cols > div, .award > *, .stories > article)').forEach(el => {
     if (el.parentElement.closest('.product, .split, .award')) return;
     const nth = [...el.parentElement.children].indexOf(el);
     el.style.setProperty('--wait', `${Math.min(nth, 5) * 90}ms`);
