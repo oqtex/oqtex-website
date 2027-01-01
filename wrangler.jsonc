@@ -1,13 +1,27 @@
 {
   "name": "oqtex-website",
   "compatibility_date": "2026-12-17",
+  // Only handles the contact form. All pages are static files.
+  "main": "worker/index.js",
   // Runs before every deploy, so no build command is needed in the dashboard.
   "build": { "command": "bash build.sh" },
   "assets": {
     "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"],
     "not_found_handling": "404-page"
   },
-  // Serves the site at oqtex.net. Deploying replaces that name's old A records.
+  // Contact form email. CONTACT_TO must be a verified destination address in Cloudflare Email Routing, or sending fails.
+  "send_email": [{ "name": "EMAIL" }],
+  "vars": {
+    "CONTACT_TO": "oqtex.llc@gmail.com",
+    "CONTACT_FROM": "website@oqtex.net"
+  },
+  // At most 5 messages a minute from one visitor.
+  "ratelimits": [{ "name": "CONTACT_LIMIT", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } }],
+  // Keeps the reason when an email fails. Visitor details are never logged.
+  "observability": { "enabled": true },
+  // Serves the site at oqtex.net. Cloudflare manages that DNS record; any other A or CNAME on the name makes deploys fail.
   "routes": [{ "pattern": "oqtex.net", "custom_domain": true }],
   "workers_dev": false,
   // Needed for Cloudflare to build previews of other branches.
