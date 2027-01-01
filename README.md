@@ -6,10 +6,17 @@ The site at https://oqtex.net. Plain HTML, CSS and JavaScript, with no build too
 index.html        The whole page
 404.html          Not-found page
 css/style.css     All styles. Brand colours are variables at the top
-js/main.js        Menu, hero illustration, video player, contact form
+js/story.js       Opening story: the eye and retina, drawn with WebGL and driven by scroll
+js/main.js        Menu, focus effects, vision quote, video player, contact form
 fonts/            Sora (headings) and Inter (text), both SIL Open Font License 1.1
 images/           Logos (SVG) and photos (WebP)
 ```
+
+## Opening story
+
+Each `.scene` in `index.html` shows between its `data-from` and `data-to` (0 to 1 is the scroll through the story). The timing of the picture is in `frame()` in `js/story.js`. Visitors who ask for less motion, or have no WebGL, get the same text as plain sections with `images/eye-still.webp`.
+
+OQgen.app is a login page, so the site offers "Request access" beside the login link.
 
 ## Brand
 
