@@ -65,6 +65,9 @@
 <body>
   <a class="skip" href="#main">Skip to content</a>
 
+  <!-- One picture behind the whole page: the eye, the retina inside it, then daylight. Drawn by js/story.js -->
+  <canvas id="eye" aria-hidden="true"></canvas>
+
   <header class="site-head" id="navbar">
     <div class="wrap">
       <a href="#hero" class="brand" aria-label="OQTEX home">
@@ -87,12 +90,11 @@
   </header>
 
   <main id="main">
-  <!-- Opening story: darkness, an eye, the retina inside it, then light.
-       js/story.js pins it and drives it by scroll. Without WebGL or with reduced motion it reads as plain sections. -->
+  <!-- Opening story. Each scroll, swipe or arrow key plays one full step to data-stop, so nothing can be skipped by accident.
+       Without WebGL or with reduced motion it reads as plain sections. -->
   <section id="hero" class="stage" aria-label="Preventing blindness">
     <div class="stage-pin">
-      <canvas id="eye" aria-hidden="true"></canvas>
-      <div class="scene" data-from="-1" data-to="0.13">
+      <div class="scene" data-from="-1" data-to="0.02" data-stop="0">
         <h1>Preventing blindness</h1>
         <p>OQTEX builds AI for eye doctors, so that disease is found while sight can still be saved.</p>
         <div class="actions">
@@ -100,29 +102,34 @@
           <a href="https://oqgen.app" class="btn clear">Open OQgen <svg class="ext" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12 12 4M5.500 4H12v6.500"/></svg></a>
         </div>
       </div>
-      <div class="scene" data-from="0.18" data-to="0.33">
+      <div class="scene" data-from="0.18" data-to="0.262" data-stop="0.255">
         <h2>At least 1 billion people live with vision loss that could have been prevented, or still waits for care.</h2>
         <p class="source">Source: <a href="https://www.who.int/news-room/fact-sheets/detail/blindness-and-visual-impairment">World Health Organization, 2026</a></p>
       </div>
-      <div class="scene" data-from="0.49" data-to="0.65">
+      <div class="scene" data-from="0.49" data-to="0.65" data-stop="0.645">
         <h2>In babies born too early, the vessels of the retina can stop before they reach the edge.</h2>
         <p>Retinopathy of prematurity left an estimated 20,000 babies blind or severely visually impaired in a single year.</p>
         <p class="source"><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC3873709">Worldwide estimate for 2010, Blencowe et al.</a></p>
       </div>
-      <div class="scene" data-from="0.69" data-to="0.82">
+      <div class="scene" data-from="0.69" data-to="2" data-stop="0.785">
         <h2>Seen in time, it can be treated.</h2>
         <p>OQgen reads the retina and flags signs of the disease for a doctor to review.</p>
         <div class="actions"><a href="#contact" class="btn light" data-interest="oqgen">Request access</a><a href="https://oqgen.app" class="btn clear">Log in to OQgen <svg class="ext" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12 12 4M5.500 4H12v6.500"/></svg></a></div>
         <p class="source">Illustration, not a patient image</p>
       </div>
-      <div class="scene dawn" data-from="0.91" data-to="2">
-        <img src="images/oqtex-symbol.svg" alt="" width="250" height="260" />
-        <h2>We are here so they can see.</h2>
-      </div>
       <p class="cue" aria-hidden="true">Scroll to look closer</p>
+      <div class="steps" role="group" aria-label="Story steps">
+        <button type="button" aria-label="1. Preventing blindness"></button>
+        <button type="button" aria-label="2. Vision loss today"></button>
+        <button type="button" aria-label="3. Babies born too early"></button>
+        <button type="button" aria-label="4. Seen in time"></button>
+      </div>
+      <a class="skip-story" href="#products">Skip story</a>
     </div>
   </section>
 
+  <!-- Night: these sections float over the retina -->
+  <div class="night">
   <section id="products" class="products">
     <div class="wrap">
       <h2>Two products that protect sight</h2>
@@ -228,6 +235,17 @@
     </div>
   </section>
 
+  </div>
+
+  <section class="dawn" id="dawn">
+    <div class="dawn-pin">
+      <img src="images/oqtex-symbol.svg" alt="" width="250" height="260" />
+      <h2>We are here so they can see.</h2>
+    </div>
+  </section>
+
+  <!-- Day: the same picture, now in full light -->
+  <div class="day">
   <section id="news" class="news">
     <div class="wrap">
       <h2>News and media</h2>
@@ -332,6 +350,7 @@
       </form>
     </div>
   </section>
+  </div>
   </main>
 
   <footer class="site-foot">

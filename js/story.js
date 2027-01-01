@@ -1,6 +1,7 @@
 'use strict';
-/* Opening story. One full-screen shader draws an eye, then the retina behind its pupil.
-   Scroll position decides what it shows; the pointer moves the light. */
+/* One full-screen shader sits behind the whole page: an eye, the retina behind its pupil, then daylight.
+   The opening plays step by step, one step for each scroll gesture. After it, page scroll moves the camera
+   over the same retina, and light takes over at #dawn. The pointer moves the light. */
 (() => {
   const stage = document.getElementById('hero');
   const canvas = document.getElementById('eye');
@@ -11,7 +12,7 @@
   const FRAG = `
 precision highp float;
 uniform vec2 uRes, uEye, uRet, uLight;   // centres and light, in units of half the short side
-uniform float uTime, uIris, uRetR, uOpen, uPupil, uCloud, uInside, uGrow, uRidge, uScan, uFlood, uDim;
+uniform float uTime, uIris, uRetR, uOpen, uPupil, uCloud, uInside, uGrow, uRidge, uScan, uFlood, uDim, uDay, uCalm;     // uCalm blurs and dims the picture behind text
 uniform sampler2D uVessels;              // r artery, g vein, b how far from the optic disc
 
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -24,7 +25,7 @@ float fbm(vec2 p){ return noise(p) * .55 + noise(p * 2.1 + 7.) * .3 + noise(p * 
 vec3 retina(vec2 q){
   float r = length(q), a = atan(q.y, q.x);
   float lim = .78 + .012 * sin(2. * a + 1.) + .006 * sin(9. * a) + .02;
-  vec3 tex = texture2D(uVessels, q * .5 + .5).rgb;
+  vec3 tex = texture2D(uVessels, q * .5 + .5, uCalm * 2.4).rgb;
   float grown = smoothstep(0., .03, uGrow - tex.b);
   vec3 base = mix(vec3(.66, .25, .15), vec3(.40, .10, .13), smoothstep(0., 1.05, length(q - vec2(-.34, .02))));
   base *= .88 + .24 * fbm(q * 5.);
@@ -34,8 +35,8 @@ vec3 retina(vec2 q){
   c = mix(c, vec3(.24, .03, .07), tex.g * grown * .92);
   c = mix(c, vec3(.95, .55, .36), tex.r * grown * .95);
   float od = length((q - vec2(-.34, .02)) * vec2(1.15, 1.));
-  c = mix(c, vec3(1., .82, .62), smoothstep(.088, .07, od) * (1. - .55 * max(tex.r, tex.g) * grown));
-  c += vec3(.5, .24, .12) * exp(-od * 7.) * .6;
+  c = mix(c, vec3(1., .82, .62), smoothstep(.088 + .05 * uCalm, .07 - .05 * uCalm, od) * (1. - .72 * uCalm) * (1. - .55 * max(tex.r, tex.g) * grown));
+  c += vec3(.5, .24, .12) * exp(-od * 7.) * (.6 - .25 * uCalm);
   // the growing tips glow
   c += vec3(1., .6, .35) * max(tex.r, tex.g) * smoothstep(.09, 0., abs(uGrow - tex.b - .03)) * .7 * step(uGrow, 1.1);
   // ridge, and the reading sweep that finds it
@@ -43,8 +44,8 @@ vec3 retina(vec2 q){
   float found = smoothstep(0., .02, uScan * 1.05 - turn);
   found *= mix(smoothstep(0., .03, turn), 1., smoothstep(.9, 1., uScan)); // no seam where the sweep begins
   float ridge = smoothstep(.016, .0, abs(r - lim));
-  c = mix(c, vec3(.93, .74, .66), ridge * uRidge * .55);
-  c += vec3(1., .78, .5) * (ridge * 1.1 + .55 * exp(-abs(r - lim) * 26.)) * found * step(.001, uScan);
+  c = mix(c, vec3(.93, .74, .66), ridge * uRidge * .55 * (1. - uCalm * .7));
+  c += vec3(1., .78, .5) * (ridge * 1.1 + .55 * exp(-abs(r - lim) * 26.)) * found * step(.001, uScan) * (1. - uCalm * .86);
   float head = exp(-abs(uScan * 1.05 - turn) * 46.) * step(.001, uScan) * step(uScan, .985);
   c += vec3(1., .72, .45) * head * smoothstep(1., .2, r) * .5;
   // light held by the visitor
@@ -107,6 +108,14 @@ void main(){
   float R = length(s - o), F = uFlood * uFlood * 11.;
   c += vec3(1., .74, .5) * uFlood * 1.6 * exp(-R * (2.6 - 2.2 * uFlood));
   c = mix(c, vec3(1.), smoothstep(F, F * .45 - .02, R) * step(.001, uFlood));
+  // daylight: the same vessels, now faint on white
+  if (uDay > 0.) {
+    vec2 q = (s - uRet) / uRetR;
+    vec3 v = texture2D(uVessels, q * .5 + .5).rgb;
+    float day = smoothstep(1., .9, length(q)) * smoothstep(.1, .3, length(q - vec2(-.34, .02))) * uDay;
+    c -= vec3(.03, .085, .08) * max(v.r, v.g) * day;
+    c -= vec3(.0, .035, .04) * smoothstep(.2, 1.9, length(s - uLight)) * uDay;
+  }
   c += (hash(gl_FragCoord.xy + fract(uTime)) - .5) * .018 * (1. - uFlood);
   gl_FragColor = vec4(c, 1.);
 }`;
@@ -200,62 +209,194 @@ void main(){
   gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
 
-  /* Timeline */
+  /* Timeline. p is the playhead of the opening (0 to the last data-stop); view is the smoothed page scroll */
   const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
   const mix = (a, b, t) => a + (b - a) * t;
   const ease = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
+  const root = document.documentElement;
   const scenes = [...stage.querySelectorAll('.scene')];
+  const stops = scenes.map(el => +el.dataset.stop);
+  const LAST = stops.length - 1;
+  const SECONDS = [1.9, 3.6, 2.3]; // time each step takes to play
   const cue = stage.querySelector('.cue');
-  let scroll = 0, lx = 0.3, ly = 0.35, tx = null, ty = null, born = 0, quality = small ? 1.25 : 1.5, slow = 0, last = 0, raf = 0;
+  const dots = [...stage.querySelectorAll('.steps button')];
+  const dawn = document.getElementById('dawn'), dawnText = dawn.firstElementChild;
+  let p = 0, speed = 0, step = 0, glide = null, arrived = 0, goHome = false;
+  let view = 0, lx = 0.3, ly = 0.35, tx = null, ty = null, born = 0, quality = small ? 1.25 : 1.5, slow = 0, last = 0, raf = 0, dirty = true;
 
-  const target = () => clamp(-stage.getBoundingClientRect().top / (stage.offsetHeight - innerHeight));
+  const mark = () => dots.forEach((d, i) => i === step ? d.setAttribute('aria-current', 'step') : d.removeAttribute('aria-current'));
+  // Glide to a step at a steady pace. It starts at the current speed, so turning back half way is smooth too.
+  const go = (to, seconds) => {
+    to = clamp(to, 0, LAST);
+    if (to === step && !glide) return;
+    const [lo, hi] = [Math.min(step, to), Math.max(step, to)];
+    const time = seconds || clamp(SECONDS.slice(lo, hi).reduce((a, b) => a + b, 0), 1.2, 4.5);
+    glide = { from: p, to: stops[to], speed, time, t: 0, dir: Math.sign(stops[to] - p) };
+    step = to;
+    mark();
+  };
+  const play = dt => {
+    if (!glide) return;
+    const g = glide, before = p;
+    g.t = Math.min(g.time, g.t + dt);
+    const x = g.t / g.time, x2 = x * x, x3 = x2 * x;
+    p = clamp((2 * x3 - 3 * x2 + 1) * g.from + (x3 - 2 * x2 + x) * g.time * g.speed + (3 * x2 - 2 * x3) * g.to, 0, stops[LAST]);
+    speed = dt ? (p - before) / dt : speed;
+    if (x === 1) { glide = null; speed = 0; arrived = performance.now(); }
+  };
+
+  /* Input. Only at the very top of the page, and only while the story has a step left in that direction. */
+  const atTop = () => scrollY <= 2;
+  const more = dir => dir > 0 ? step < LAST : step > 0;
+  const turn = dir => { if (glide && glide.dir === dir) return; go(step + dir); };
+
+  let wheelAt = 0, wheelSize = 0;
+  addEventListener('wheel', e => {
+    if (!root.classList.contains('world') || e.ctrlKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+    if (document.querySelector('dialog[open]')) return;
+    const now = performance.now(), size = Math.abs(e.deltaY), dir = Math.sign(e.deltaY);
+    const fresh = now - wheelAt > 160;                     // a new gesture, not the tail of the last one
+    const pushed = size > wheelSize * 1.5 && size > 20;    // or a new push on a trackpad
+    wheelAt = now; wheelSize = size;
+    if (!atTop()) return;
+    if (glide) { e.preventDefault(); if (fresh) turn(dir); return; }
+    const settled = now - arrived > 700;
+    if (!more(dir)) { if (dir > 0 && !fresh && !settled) e.preventDefault(); return; }
+    e.preventDefault();
+    if (dir < 0 ? fresh : fresh || (pushed && now - arrived > 250) || settled) turn(dir);
+  }, { passive: false });
+
+  let touchY = null, touchUsed = false;
+  addEventListener('touchstart', e => { touchY = e.touches.length === 1 ? e.touches[0].clientY : null; touchUsed = false; }, { passive: true });
+  addEventListener('touchmove', e => {
+    if (touchY === null || e.touches.length > 1 || !root.classList.contains('world') || !atTop() || document.querySelector('dialog[open]')) return;
+    const dy = touchY - e.touches[0].clientY, dir = Math.sign(dy);
+    if (!dir || !(touchUsed || glide || more(dir)) || !e.cancelable) return;
+    e.preventDefault();
+    if (!touchUsed && Math.abs(dy) > 22) { touchUsed = true; turn(dir); }
+  }, { passive: false });
+
+  addEventListener('keydown', e => {
+    const dir = { ArrowDown: 1, PageDown: 1, ' ': e.shiftKey ? -1 : 1, ArrowUp: -1, PageUp: -1 }[e.key];
+    if (!dir || e.altKey || e.ctrlKey || e.metaKey || !root.classList.contains('world') || !atTop() || !(glide || more(dir))) return;
+    if (document.querySelector('dialog[open]') || e.target.closest('input, textarea, select') || (e.key === ' ' && e.target.closest('a, button'))) return;
+    e.preventDefault();
+    if (!e.repeat) turn(dir);
+  });
+  dots.forEach((d, i) => d.addEventListener('click', () => go(i)));
+  document.querySelectorAll('a[href="#hero"]').forEach(a => a.addEventListener('click', () => { goHome = true; }));
+
+  // Leaving by a link, the scrollbar or a search takes the picture to the retina, where the rest of the page lives
+  let lastY = 0;
+  addEventListener('scroll', () => {
+    if (scrollY > lastY + 2) goHome = false;
+    lastY = scrollY;
+    if (goHome) { if (atTop()) { goHome = false; go(0, 2.4); } return; }
+    if (scrollY > innerHeight * 0.12 && step !== LAST) go(LAST, 1.4);
+  }, { passive: true });
+
+  /* Camera. For each section: where the retina's centre is, how large it is and how bright.
+     Units are half the short side of the screen. disc: [x, y] puts the optic disc there instead. */
+  const PATH = {
+    products: { at: [-0.75, 0.15], r: 1.9, dim: 0.42 },
+    oqgen: { at: [0.5, -0.35], r: 2.3, dim: 0.4 },
+    about: { disc: [0.1, 0.75], r: 2.7, dim: 0.34 },
+    oqmega: { at: [-1.1, -0.5], r: 1.8, dim: 0.42 },
+    why: { at: [1.1, 0.45], r: 1.9, dim: 0.42 },
+    vision: { disc: [0, -0.75], r: 2.9, dim: 0.33 },
+    quote: { disc: [0.1, -0.5], r: 3.1, dim: 0.33 },
+    dawn: { disc: [0, 0], r: 3.3, dim: 1 },
+    news: { disc: [-0.9, 0.3], r: 2.6, dim: 1 },
+    contact: { disc: [0.7, -0.2], r: 3.1, dim: 1 },
+  };
+  let keys = [], dawnTop = 0, dawnRun = 1;
+  const measure = () => {
+    const top = el => el.getBoundingClientRect().top + scrollY;
+    keys = Object.entries(PATH).map(([id, k]) => {
+      const el = document.getElementById(id);
+      const y = id === 'dawn' ? top(el) : top(el) + Math.min(el.offsetHeight / 2, innerHeight) - innerHeight / 2;
+      const [x0, y0] = k.at || [k.disc[0] + 0.34 * k.r, k.disc[1] - 0.02 * k.r];
+      // On tall screens text covers the whole picture, so it is darker there
+      const dim = k.dim < 1 && innerHeight > innerWidth ? k.dim * 0.78 : k.dim;
+      return { y, v: [x0, y0, k.r, dim] };
+    });
+    dawnTop = top(dawn); dawnRun = Math.max(1, dawn.offsetHeight - innerHeight);
+    dirty = true;
+  };
+  // A smooth curve through the section positions, starting from where the opening ends
+  const camera = (y, start) => {
+    const k = [{ y: 0, v: start }, ...keys];
+    let i = 0;
+    while (i < k.length - 2 && y > k[i + 1].y) i++;
+    const a = k[i], b = k[i + 1], h = b.y - a.y, x = clamp((y - a.y) / h);
+    const slope = (j, n) => j <= 0 || j >= k.length - 1 ? 0 : (k[j + 1].v[n] - k[j - 1].v[n]) / (k[j + 1].y - k[j - 1].y);
+    return start.map((_, n) => {
+      const x2 = x * x, x3 = x2 * x;
+      return (2 * x3 - 3 * x2 + 1) * a.v[n] + (x3 - 2 * x2 + x) * h * slope(i, n) + (3 * x2 - 2 * x3) * b.v[n] + (x3 - x2) * h * slope(i + 1, n);
+    });
+  };
+
   const resize = () => {
     const dpr = Math.min(devicePixelRatio || 1, quality);
     canvas.width = Math.round(canvas.clientWidth * dpr);
     canvas.height = Math.round(canvas.clientHeight * dpr);
     gl.viewport(0, 0, canvas.width, canvas.height);
+    dirty = true;
   };
-  stage.addEventListener('pointermove', e => {
-    const m = Math.min(innerWidth, innerHeight) / 2;
-    tx = (e.clientX - innerWidth / 2) / m; ty = (innerHeight / 2 - e.clientY) / m;
+  addEventListener('pointermove', e => {
+    if (e.pointerType === 'touch') return;
+    const m = Math.min(canvas.clientWidth, canvas.clientHeight) / 2;
+    tx = (e.clientX - canvas.clientWidth / 2) / m; ty = (canvas.clientHeight / 2 - e.clientY) / m;
   }, { passive: true });
 
   const stop = () => {
     cancelAnimationFrame(raf);
-    watch.disconnect();
+    sizes.disconnect();
     stage.classList.remove('live');
-    scenes.forEach(el => el.removeAttribute('style'));
+    root.classList.remove('world');
+    [...scenes, dawnText].forEach(el => el.removeAttribute('style'));
   };
+  canvas.addEventListener('webglcontextlost', stop);
 
   const frame = now => {
     raf = requestAnimationFrame(frame);
     const dt = now - last; last = now;
     born = born || now;
+    play(Math.min(dt, 50) / 1000); // a slow frame delays the story instead of skipping part of it
+    const moved = scrollY - view;
+    view = Math.abs(moved) < 0.3 ? scrollY : view + moved * (1 - Math.exp(-dt / 130));
+
+    const W = canvas.clientWidth, H = canvas.clientHeight, m = Math.min(W, H) / 2, half = W / 2 / m, high = H / 2 / m;
+    const wide = W > H * 1.05, t = (now - born) / 1000;
+    const inHero = view < innerHeight;
+
+    const ex = wide ? half * 0.45 : 0;
+    // On short phones the picture shrinks to leave room for the text
+    const fit = wide ? 1 : clamp((stage.clientHeight - 404) / (1.84 * m), 0.66, 1);
+    const ey = wide ? -0.02 : fit < 1 ? high - 84 / m - 0.92 * fit : high * 0.3;
+    const into = ease(0.28, 0.5, p), center = ease(0.28, 0.42, p);
+    const ix = mix(ex, wide ? half * 0.4 : 0, center);
+    const wander = inHero ? [Math.sin(t * 0.43) * 0.5 + ex * 0.8, Math.sin(t * 0.61 + 1) * 0.3 + ey + 0.35] : [0, 0.2];
+    const k = 1 - Math.exp(-dt / 160);
+    const dx = (tx === null ? wander[0] : tx) - lx, dy = (ty === null ? wander[1] : ty) - ly;
+    lx += dx * k; ly += dy * k;
+
+    // Below the opening nothing moves by itself, so nothing is drawn until something changes
+    if (!inHero && !glide && !dirty && view === scrollY && Math.abs(moved) < 0.3 && Math.abs(dx) + Math.abs(dy) < 0.004) { slow = 0; return; }
+    dirty = false;
     // Slower devices get fewer pixels. If that is not enough, they get the still version.
     if (dt > 34 && dt < 3000) slow += dt > 110 ? 8 : 1; else slow = Math.max(0, slow - 0.5);
     if (slow > 30) {
       slow = 0;
       if (quality > 0.55) { quality *= 0.7; resize(); }
-      else if (dt > 110 && scroll < 0.03) { stop(); return; }
+      else if (dt > 110 && p < 0.03 && atTop()) { stop(); return; }
     }
-    scroll += (target() - scroll) * (1 - Math.exp(-dt / 110));
-    const p = scroll, t = (now - born) / 1000;
-    const wide = canvas.width > canvas.height * 1.05;
-    const half = canvas.width / Math.min(canvas.width, canvas.height), high = canvas.height / Math.min(canvas.width, canvas.height);
 
-    const ex = wide ? half * 0.45 : 0, m = Math.min(innerWidth, innerHeight) / 2;
-    // On short phones the picture shrinks to leave room for the text
-    const fit = wide ? 1 : clamp((innerHeight - 404) / (1.84 * m), 0.66, 1);
-    const ey = wide ? -0.02 : fit < 1 ? high - 84 / m - 0.92 * fit : high * 0.3;
-    const into = ease(0.33, 0.5, p), center = ease(0.33, 0.42, p);
-    const ix = mix(ex, wide ? half * 0.4 : 0, center);
-    const open = ease(0.35, 2.3, t), blink = Math.exp(-(((t % 7) - 5.2) ** 2) * 90) * (1 - ease(0.1, 0.2, p));
-    const wander = [Math.sin(t * 0.43) * 0.5 + ex * 0.8, Math.sin(t * 0.61 + 1) * 0.3 + ey + 0.35];
-    const k = 1 - Math.exp(-dt / 160);
-    lx += ((tx === null ? wander[0] : tx) - lx) * k;
-    ly += ((ty === null ? wander[1] : ty) - ly) * k;
+    const open = ease(0.35, 2.3, t), blink = Math.exp(-(((t % 7) - 5.2) ** 2) * 90) * (1 - ease(0.02, 0.1, p));
     const near = Math.exp(-((lx - ix) ** 2 + (ly - ey) ** 2) * 1.2); // pupils close down in light
-    const cloud = ease(0.14, 0.2, p) * (1 - ease(0.31, 0.37, p));
+    const cloud = ease(0.02, 0.2, p) * (1 - ease(0.27, 0.36, p));
+    const day = clamp((view - dawnTop + innerHeight * 0.25) / (dawnRun + innerHeight * 0.25));
+    const [cx, cy, cr, dim] = camera(view, [wide ? half * 0.4 : 0, ey, (wide ? 0.93 : 0.92) * fit, 1]);
 
     u('uRes', canvas.width, canvas.height);
     u('uTime', t);
@@ -266,35 +407,42 @@ void main(){
     u('uOpen', clamp(open * (1 - blink) * (1 - cloud * 0.18) + into * 0.5, 0.001, 1.5));
     u('uCloud', cloud);
     u('uInside', ease(0.35, 0.44, p));
-    u('uRet', wide ? half * 0.4 : 0, ey);
-    u('uRetR', (wide ? 0.93 : 0.92) * fit * mix(0.35, 1, ease(0.35, 0.52, p)) * (1 + 0.25 * ease(0.82, 0.95, p)));
+    u('uRet', cx, cy);
+    u('uRetR', cr * mix(0.35, 1, ease(0.35, 0.52, p)));
     u('uGrow', ease(0.44, 0.63, p) * 1.25);
     u('uRidge', ease(0.58, 0.64, p));
     u('uScan', clamp((p - 0.655) / 0.1));
-    u('uFlood', clamp((p - 0.81) / 0.1));
-    u('uDim', 1 - cloud * 0.5);
+    u('uFlood', clamp(day / 0.62));
+    u('uDay', ease(0.62, 1, day));
+    u('uCalm', ease(0, innerHeight * 0.8, view) * (1 - ease(0, 0.25, day)));
+    u('uDim', dim * (1 - cloud * 0.5));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-    scenes.forEach(el => {
-      const a = +el.dataset.from, b = +el.dataset.to;
-      const o = ease(a - 0.03, a, p) * (1 - ease(b, b + 0.03, p));
+    const show = (el, o) => {
       el.style.opacity = o.toFixed(3);
       el.style.visibility = o > 0.01 ? 'visible' : 'hidden';
       el.style.filter = o > 0.99 ? 'none' : `blur(${((1 - o) * 10).toFixed(1)}px)`; // text comes into focus too
-    });
-    cue.style.opacity = (1 - ease(0.01, 0.05, p)).toFixed(2);
+    };
+    if (inHero) {
+      scenes.forEach(el => show(el, ease(+el.dataset.from - 0.03, +el.dataset.from, p) * (1 - ease(+el.dataset.to, +el.dataset.to + 0.03, p))));
+      cue.style.opacity = (1 - ease(0.01, 0.05, p)).toFixed(2);
+    }
+    show(dawnText, ease(0.36, 0.56, day));
   };
 
+  root.classList.add('world');
   stage.classList.add('live');
-  new ResizeObserver(resize).observe(canvas);
+  mark();
+  const sizes = new ResizeObserver(() => { resize(); measure(); });
+  sizes.observe(canvas);
+  sizes.observe(document.body);
   resize();
-  scroll = target();
-  const watch = new IntersectionObserver(([e]) => {
-    cancelAnimationFrame(raf);
-    if (e.isIntersecting) { last = performance.now(); raf = requestAnimationFrame(frame); }
-  });
-  watch.observe(stage);
-
-  // The page may have opened at a link further down; the story's height has just changed
+  // The page may have opened at a link further down; the heights above it have just changed
   if (location.hash.length > 1 && location.hash !== '#hero') document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'instant' });
+  measure();
+  if (scrollY > innerHeight * 0.12) { step = LAST; p = stops[LAST]; mark(); }
+  view = scrollY;
+  document.addEventListener('visibilitychange', () => { last = performance.now(); });
+  last = performance.now();
+  raf = requestAnimationFrame(frame);
 })();

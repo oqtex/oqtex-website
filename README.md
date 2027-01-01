@@ -6,16 +6,22 @@ The site at https://oqtex.net. Plain HTML, CSS and JavaScript, with no build too
 index.html        The whole page
 404.html          Not-found page
 css/style.css     All styles. Brand colours are variables at the top
-js/story.js       Opening story: the eye and retina, drawn with WebGL and driven by scroll
-js/main.js        Menu, focus effects, vision quote, video player, contact form
+js/story.js       The picture behind the page, drawn with WebGL, and the opening story
+js/main.js        Menu, focus effects, quote, video player, contact form
 worker/index.js   Receives the contact form and emails it
 fonts/            Sora (headings) and Inter (text), both SIL Open Font License 1.1
 images/           Logos (SVG) and photos (WebP)
 ```
 
-## Opening story
+## The journey
 
-Each `.scene` in `index.html` shows between its `data-from` and `data-to` (0 to 1 is the scroll through the story). The timing of the picture is in `frame()` in `js/story.js`. Visitors who ask for less motion, or have no WebGL, get the same text as plain sections with `images/eye-still.webp`.
+One picture sits behind the whole page (`#eye`, drawn by `js/story.js`): an eye, the retina inside it, then daylight.
+
+- **Opening.** Each scroll, swipe or arrow key plays one step to the next `data-stop`, at a fixed pace (`SECONDS`), so a fast scroll can't skip a part. After the last step the page scrolls normally. "Skip story", the menu and the scrollbar leave at any time.
+- **Night.** The sections in `.night` float over the same retina. `PATH` sets where the camera is for each section. Keep `dim` low enough for the text to be readable.
+- **Dawn and day.** Light fills the screen at `#dawn`, and the sections in `.day` stay in the light.
+
+Visitors who ask for less motion, have no WebGL or have a very slow device get the same content on plain dark and light backgrounds, with `images/eye-still.webp`.
 
 OQgen.app is a login page, so the site offers "Request access" beside the login link.
 
