@@ -86,7 +86,7 @@ section { padding-block: clamp(64px, 9vw, 120px); }
 .live .scene:first-of-type > p { max-width: 23em; }
 .live .cue { display: block; position: absolute; left: 50%; bottom: 26px; translate: -50% 0; font-size: .95rem; color: #E3C2B8; pointer-events: none; }
 .live .cue::after { content: ""; display: block; width: 2px; height: 30px; margin: 10px auto 0; background: linear-gradient(#F0B592, transparent); animation: cue 2s ease-in-out infinite; transform-origin: top; }
-.live .steps { display: grid; position: absolute; right: max(8px, 50vw - 640px); top: 50%; translate: 0 -50%; }
+.live .steps { display: grid; position: absolute; right: clamp(8px, 1.6vw, 32px); top: 50%; translate: 0 -50%; }
 .steps button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; background: none; cursor: pointer; }
 .steps button::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #F3DAD3; opacity: .5; transition: scale .4s, opacity .4s, background .4s; }
 .steps button:hover::before { opacity: 1; }

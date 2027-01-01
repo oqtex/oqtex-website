@@ -11,9 +11,20 @@
 
   const FRAG = `
 precision highp float;
+#define SOFT 512.
 uniform vec2 uRes, uEye, uRet, uLight;   // centres and light, in units of half the short side
 uniform float uTime, uIris, uRetR, uOpen, uPupil, uCloud, uInside, uGrow, uRidge, uScan, uFlood, uDim, uDay, uCalm;     // uCalm blurs and dims the picture behind text
 uniform sampler2D uVessels;              // r artery, g vein, b how far from the optic disc
+uniform sampler2D uSoft;                 // the same, small, for the large soft picture behind text
+
+// Smooth (bicubic) enlargement. Plain texture filtering shows square steps when enlarged this much.
+vec3 soft(vec2 uv){
+  vec2 x = uv * SOFT - .5, f = fract(x), i = x - f, f2 = f * f, f3 = f2 * f;
+  vec2 w0 = (1. - f) * (1. - f) * (1. - f) / 6., w1 = (4. - 6. * f2 + 3. * f3) / 6., w3 = f3 / 6.;
+  vec2 g0 = w0 + w1, g1 = 1. - g0, a = (i - .5 + w1 / g0) / SOFT, b = (i + 1.5 + w3 / g1) / SOFT;
+  return (texture2D(uSoft, a).rgb * g0.x + texture2D(uSoft, vec2(b.x, a.y)).rgb * g1.x) * g0.y
+       + (texture2D(uSoft, vec2(a.x, b.y)).rgb * g0.x + texture2D(uSoft, b).rgb * g1.x) * g1.y;
+}
 
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise(vec2 p){
@@ -25,7 +36,10 @@ float fbm(vec2 p){ return noise(p) * .55 + noise(p * 2.1 + 7.) * .3 + noise(p * 
 vec3 retina(vec2 q){
   float r = length(q), a = atan(q.y, q.x);
   float lim = .78 + .012 * sin(2. * a + 1.) + .006 * sin(9. * a) + .02;
-  vec3 tex = texture2D(uVessels, q * .5 + .5, uCalm * 2.4).rgb;
+  vec2 uv = q * .5 + .5;
+  vec3 tex = mix(texture2D(uVessels, uv).rgb, soft(uv), smoothstep(0., .6, uCalm));
+  float od = length((q - vec2(-.34, .02)) * vec2(1.15, 1.));
+  tex.rg *= mix(1., smoothstep(.02, .12, od), uCalm); // close up, the knot where they all meet would show
   float grown = smoothstep(0., .03, uGrow - tex.b);
   vec3 base = mix(vec3(.66, .25, .15), vec3(.40, .10, .13), smoothstep(0., 1.05, length(q - vec2(-.34, .02))));
   base *= .88 + .24 * fbm(q * 5.);
@@ -34,7 +48,6 @@ vec3 retina(vec2 q){
   c *= 1. - .6 * exp(-dot(q - vec2(.2, .06), q - vec2(.2, .06)) * 60.);
   c = mix(c, vec3(.24, .03, .07), tex.g * grown * .92);
   c = mix(c, vec3(.95, .55, .36), tex.r * grown * .95);
-  float od = length((q - vec2(-.34, .02)) * vec2(1.15, 1.));
   c = mix(c, vec3(1., .82, .62), smoothstep(.088 + .05 * uCalm, .07 - .05 * uCalm, od) * (1. - .72 * uCalm) * (1. - .55 * max(tex.r, tex.g) * grown));
   c += vec3(.5, .24, .12) * exp(-od * 7.) * (.6 - .25 * uCalm);
   // the growing tips glow
@@ -111,12 +124,12 @@ void main(){
   // daylight: the same vessels, now faint on white
   if (uDay > 0.) {
     vec2 q = (s - uRet) / uRetR;
-    vec3 v = texture2D(uVessels, q * .5 + .5).rgb;
+    vec3 v = soft(q * .5 + .5);
     float day = smoothstep(1., .9, length(q)) * smoothstep(.1, .3, length(q - vec2(-.34, .02))) * uDay;
     c -= vec3(.03, .085, .08) * max(v.r, v.g) * day;
     c -= vec3(.0, .035, .04) * smoothstep(.2, 1.9, length(s - uLight)) * uDay;
   }
-  c += (hash(gl_FragCoord.xy + fract(uTime)) - .5) * .018 * (1. - uFlood);
+  c += (hash(gl_FragCoord.xy + fract(uTime)) - .5) * .009 * (1. - uFlood);
   gl_FragColor = vec4(c, 1.);
 }`;
 
@@ -161,7 +174,7 @@ void main(){
         const nx = x + Math.cos(dir) * 0.014, ny = y + Math.sin(dir) * 0.014;
         if (Math.hypot(nx, ny) > limit(Math.atan2(ny, nx))) return;
         if (Math.hypot(nx - MACULA[0], ny - MACULA[1]) < 0.15) return;
-        segs.push([x, y, nx, ny, width, vein, dist]);
+        segs.push([x, y, nx, ny, width * (1 - 0.8 * (i / max) ** 2), vein, dist]);
         x = nx; y = ny; dist += 0.014; width *= 0.982;
         if (depth < 3 && i > 3 && rnd() < 0.085) {
           branch(x, y, dir + (rnd() < 0.5 ? -1 : 1) * (0.45 + rnd() * 0.4), width * 0.68, vein, dist, depth + 1);
@@ -204,10 +217,28 @@ void main(){
     return c;
   };
   const small = Math.min(screen.width, screen.height) < 700;
-  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, drawVessels(small ? 1024 : 2048));
+  const texture = (unit, image) => {
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, image);
+  };
+  const vessels = drawVessels(small ? 1024 : 2048);
+  texture(0, vessels);
   gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  // Halve it step by step down to 512, which averages every pixel
+  let soft = vessels;
+  while (soft.width > 512) {
+    const c = document.createElement('canvas');
+    c.width = c.height = soft.width / 2;
+    c.getContext('2d').drawImage(soft, 0, 0, c.width, c.height);
+    soft = c;
+  }
+  texture(1, soft);
+  for (const name of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, name, gl.LINEAR);
+  for (const name of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, name, gl.CLAMP_TO_EDGE);
+  gl.uniform1i(gl.getUniformLocation(prog, 'uVessels'), 0);
+  gl.uniform1i(gl.getUniformLocation(prog, 'uSoft'), 1);
 
   /* Timeline. p is the playhead of the opening (0 to the last data-stop); view is the smoothed page scroll */
   const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -385,10 +416,10 @@ void main(){
     if (!inHero && !glide && !dirty && view === scrollY && Math.abs(moved) < 0.3 && Math.abs(dx) + Math.abs(dy) < 0.004) { slow = 0; return; }
     dirty = false;
     // Slower devices get fewer pixels. If that is not enough, they get the still version.
-    if (dt > 34 && dt < 3000) slow += dt > 110 ? 8 : 1; else slow = Math.max(0, slow - 0.5);
+    if (t > 2 && dt > 34 && dt < 3000) slow += dt > 110 ? 8 : 1; else slow = Math.max(0, slow - 0.5);
     if (slow > 30) {
       slow = 0;
-      if (quality > 0.55) { quality *= 0.7; resize(); }
+      if (quality > 0.8) { quality = Math.max(0.8, quality * 0.8); resize(); }
       else if (dt > 110 && p < 0.03 && atTop()) { stop(); return; }
     }
 
@@ -414,7 +445,7 @@ void main(){
     u('uScan', clamp((p - 0.655) / 0.1));
     u('uFlood', clamp(day / 0.62));
     u('uDay', ease(0.62, 1, day));
-    u('uCalm', ease(0, innerHeight * 0.8, view) * (1 - ease(0, 0.25, day)));
+    u('uCalm', ease(0, innerHeight * 0.8, view));
     u('uDim', dim * (1 - cloud * 0.5));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
