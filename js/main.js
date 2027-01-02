@@ -86,12 +86,10 @@ document.documentElement.classList.add('js');
   });
 }
 
-/* Blocks come into focus as they enter the screen */
+/* Blocks come into focus as they enter the screen and lose it as they leave, like the text in the opening story */
 if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-  const io = new IntersectionObserver(es => es.forEach(e => {
-    if (e.isIntersecting || e.boundingClientRect.top < 0) { e.target.classList.remove('unfocused'); io.unobserve(e.target); }
-  }), { rootMargin: '0px 0px -12% 0px' });
-  document.querySelectorAll('main > section:not(.stage) :is(h2, .lead, .product > *, .split > *, .figures > div, .cols > div, .award > *, .stories > article)').forEach(el => {
+  const io = new IntersectionObserver(es => es.forEach(e => e.target.classList.toggle('unfocused', !e.isIntersecting)), { rootMargin: '-90px 0px -10% 0px' });
+  document.querySelectorAll(':is(.night, .day) > section :is(h2, .lead, .product > *, .split > *, .figures > div, .cols > div, .award > *, .stories > article)').forEach(el => {
     if (el.parentElement.closest('.product, .split, .award')) return;
     const nth = [...el.parentElement.children].indexOf(el);
     el.style.setProperty('--wait', `${Math.min(nth, 5) * 90}ms`);
@@ -100,19 +98,15 @@ if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: re
   });
 }
 
-/* Vision: dawn rises and the quote lights up word by word */
+/* The vision quote lights up word by word */
 {
   const quote = document.getElementById('quote');
-  const vision = document.getElementById('vision');
   const words = quote.textContent.trim().split(/\s+/).map(w => Object.assign(document.createElement('span'), { textContent: w }));
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
     quote.replaceChildren(...words.flatMap(w => [w, ' ']));
     const light = () => {
-      const r = quote.getBoundingClientRect(), v = vision.getBoundingClientRect();
-      if (v.bottom < 0 || v.top > innerHeight) return;
-      const t = (innerHeight * 0.88 - r.top) / (innerHeight * 0.42);
+      const t = (innerHeight * 0.88 - quote.getBoundingClientRect().top) / (innerHeight * 0.42);
       words.forEach((w, i) => { w.style.opacity = Math.min(1, Math.max(0.28, t * words.length - i)); });
-      vision.style.setProperty('--dawn', Math.min(1, Math.max(0, (innerHeight - v.top) / v.height)).toFixed(3));
     };
     addEventListener('scroll', light, { passive: true });
     light();
